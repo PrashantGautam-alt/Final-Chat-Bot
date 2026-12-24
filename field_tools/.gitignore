@@ -1,0 +1,9 @@
+.venv/
+logs/
+tts_cache/
+results/
+__pycache__/
+human_test/clips/
+*.pcm
+*.wav
+node_modules

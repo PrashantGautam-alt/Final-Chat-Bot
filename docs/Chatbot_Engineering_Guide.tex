@@ -1,0 +1,289 @@
+% Compile twice (macOS; the three fonts are part of macOS):   xelatex Chatbot_Engineering_Guide.tex
+% On another computer change the font names below to fonts with Hindi and Bengali, for example Noto Sans.
+\PassOptionsToPackage{obeyspaces,spaces}{url}
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm,top=2.3cm,bottom=2.2cm]{geometry}
+\usepackage{fontspec,xcolor,array,longtable,booktabs,enumitem,titlesec,fancyhdr,tikz,url,parskip}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\setmainfont{Helvetica Neue}[Scale=.94]
+\setmonofont{Menlo}[Scale=.80]
+\newfontfamily\hindi{Kohinoor Devanagari}[Script=Devanagari,Scale=.94]
+\newfontfamily\bangla{Kohinoor Bangla}[Script=Bengali,Scale=.94]
+\newcommand{\hi}[1]{{\hindi #1}} \newcommand{\bn}[1]{{\bangla #1}}
+\definecolor{teal}{HTML}{0B6E63} \definecolor{soft}{HTML}{E8F4F2} \definecolor{warn}{HTML}{FFF3E0} \definecolor{gray2}{HTML}{5A6266}
+\usepackage[colorlinks,linkcolor=teal,urlcolor=teal,pdftitle={Chatbot Engineering Guide}]{hyperref}
+\urlstyle{tt} \def\UrlBreaks{\do\/\do\_\do\.\do\-\do\=} \newcommand{\code}[1]{\path{#1}}
+\titleformat{\section}{\Large\bfseries\color{teal}}{\thesection}{.6em}{} \titleformat{\subsection}{\large\bfseries}{\thesubsection}{.6em}{}
+\titlespacing*{\section}{0pt}{1.5em}{.5em} \titlespacing*{\subsection}{0pt}{1em}{.3em}
+\setlist{itemsep=.2em,topsep=.2em,leftmargin=1.5em}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small\color{gray2}Chatbot Engineering Guide}\fancyhead[R]{\small\color{gray2}24 December 2026}\fancyfoot[C]{\small\thepage}\renewcommand{\headrulewidth}{.3pt}\setlength{\headheight}{14pt}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\arraystretch}{1.25}\setlength{\emergencystretch}{3em}
+\newcommand{\note}[2][soft]{\par\medskip\noindent\colorbox{#1}{\parbox{\dimexpr\linewidth-2\fboxsep}{\smallskip #2\smallskip}}\par\medskip}
+\newcommand{\head}[1]{\textbf{#1}}
+\begin{document}
+\begin{center}
+{\Huge\bfseries\color{teal} Chatbot Engineering Guide}\\[.5em]
+{\large How the voice chatbot works, how to change it, and what is not tested yet}\\[.3em]
+{\color{gray2} State of the code: 24 December 2026}
+\end{center}
+
+\section{What the app does}
+The app is a website that talks with a person in Bengali or Hindi and records the person's natural speech. The person opens a link on a phone or a laptop, taps a button and talks. A bot voice answers. Nothing has to be installed.
+
+There are two modes:
+\begin{itemize}
+\item \textbf{Generic mode:} a free, friendly chat about everyday things, until about five minutes of the person's own voice are recorded.
+\item \textbf{Custom mode:} a friendly chat with fixed questions, one after another. The built-in questions are about a trip. An admin can replace them.
+\end{itemize}
+
+\begin{figure}[h]\centering
+\begin{tikzpicture}[font=\small,box/.style={draw=teal,rounded corners=4pt,fill=white,align=center,inner sep=6pt,text width=3.5cm},big/.style={draw=teal,rounded corners=8pt,fill=soft,inner sep=9pt},ar/.style={-{Stealth[length=2.4mm]},thick,teal},lab/.style={font=\footnotesize,align=center,text=black}]
+\node[box,text width=3.1cm] (page) {\textbf{Person's browser}\\phone or laptop\\microphone, speaker, location};
+\node[box,right=3.1cm of page,yshift=2.0cm] (web) {\textbf{Web part}\\\texttt{web.py}\\page, starts, downloads};
+\node[box,below=.45cm of web] (talk) {\textbf{Conversation}\\\texttt{handsfree.py} (generic)\\\texttt{fixed\_questions.py} (custom)};
+\node[box,below=.45cm of talk] (more) {\textbf{Helpers}\\location and places,\\voice, admin login};
+\begin{scope}[on background layer]\node[big,fit=(web)(talk)(more),label={[font=\small\bfseries,text=teal]above:Our server}] (server) {};\end{scope}
+\node[box,text width=3.1cm,right=2.2cm of talk,yshift=1.2cm] (gem) {\textbf{Google Gemini}\\live voice model and small text models};
+\node[box,text width=3.1cm,below=1.0cm of gem] (disk) {\textbf{Server's disk}\\\texttt{interview/out/}\\recordings, questions, logs};
+\draw[ar] ([yshift=3mm]page.east) -- node[lab,above]{voice, taps,\\location} ([yshift=3mm]page.east -| server.west);
+\draw[ar] ([yshift=-3mm]page.east -| server.west) -- node[lab,below]{bot's voice,\\text} ([yshift=-3mm]page.east);
+\draw[ar] ([yshift=2mm]gem.west -| server.east) -- node[lab,above]{voice, text} ([yshift=2mm]gem.west);
+\draw[ar] ([yshift=-2mm]gem.west) -- node[lab,below]{voice, text} ([yshift=-2mm]gem.west -| server.east);
+\draw[ar] (disk.west -| server.east) -- node[lab,above]{saves} (disk.west);
+\end{tikzpicture}
+\caption{The whole system. The browser reaches our server through an https link (a Cloudflare tunnel). The location goes only to our server, never to Gemini.}
+\end{figure}
+
+No AI model runs on our own computer. The bot speaks and listens with \code{gemini-3.8-live}; the small text jobs (captions, safety check, translation) use \code{gemini-3.5-flash-lite}, with two backup models.
+
+\section{How the parts work}
+\subsection{Generic mode}
+\begin{enumerate}
+\item The person chooses \bn{বাংলা} or \hi{हिन्दी} and taps \emph{Start conversation}. The browser asks for the microphone.
+\item The browser sends the voice to our server in small pieces, all the time. The server passes it on to Gemini and sends Gemini's voice back. The person can interrupt the bot.
+\item When the person is silent for 1.6 seconds (2.0 in the server's settings file), the turn is over and the bot answers.
+\item After every answer the voice is saved, and the page says so. If the line breaks, only the last answer can be missing.
+\item When about 5 minutes of the person's own voice are recorded, the bot asks whether to continue or stop. After 20 minutes the conversation ends by itself.
+\item \emph{Continue this recording} adds new answers to the same recording, up to 6 hours later.
+\end{enumerate}
+Safety: if somebody says they are in danger, the bot tells them to call the emergency number and the page shows a warning.
+
+\subsection{Custom mode}
+The person selects \emph{Custom} and taps a language. The interview starts at once. By default, 5 of the 20 built-in questions are asked, chosen at random and in a new random order each time.
+
+\begin{figure}[h]\centering
+\begin{tikzpicture}[font=\small,s/.style={draw=teal,rounded corners=4pt,fill=soft,align=center,text width=3.0cm,inner sep=6pt,minimum height=1.5cm},ar/.style={-{Stealth[length=2.4mm]},thick,teal}]
+\node[s] (a) {\textbf{1. Person}\\answers}; \node[s,right=.75cm of a] (b) {\textbf{2. Gemini}\\reports what kind of answer it was}; \node[s,right=.75cm of b] (c) {\textbf{3. Our server}\\decides and gives the next sentence}; \node[s,right=.75cm of c] (d) {\textbf{4. Gemini}\\reacts kindly and says it};
+\draw[ar] (a)--(b); \draw[ar] (b)--(c); \draw[ar] (c)--(d); \draw[ar] (d.south) -- ++(0,-.5) -| (a.south);
+\end{tikzpicture}
+\caption{One question in custom mode. Gemini gets only the current question, never the list.}
+\end{figure}
+
+\begin{longtable}{@{}L{7.2cm}L{8.6cm}@{}}
+\toprule \head{The person \dots} & \head{The server's decision}\\\midrule\endhead
+gives any real answer, also a short one & next question\\
+does not know or does not understand & an easier version, once; then the next question\\
+does not want to answer & next question\\
+talks about something else & the same question again; a question is asked at most 3 times, then the next one\\
+says ``please repeat'', or there is only noise & not counted as a try\\
+is silent for a long time & asked gently once after about 15 seconds; then pause and save\\
+wants to stop early & asked once to confirm; then goodbye and save\\
+has answered the last question & thank you, goodbye, saved automatically\\\bottomrule
+\end{longtable}
+
+If Gemini forgets its report, reports late or stops in the middle of a sentence, the server notices and has the sentence said again. The bot greets with its own text, for example: \hi{नमस्ते! चलिए, आपकी यात्रा के बारे में थोड़ी बातें करते हैं।} \quad \bn{নমস্কার! চলুন, আপনার যাত্রা নিয়ে একটু গল্প করি।}
+
+\subsection{Location}
+The browser gives the position; the server saves it in \code{location.json} beside the voice. City and state are looked up on our own server with stored maps. Coordinates are not sent to another company. If there is no position, the reason is saved.
+
+With \code{CHATBOT_LOCATION_REQUIRED=1} nobody can start or continue a recording until location is allowed. The page explains why, offers \emph{Try again}, and shows the steps for the person's own browser if location is blocked. Only the permission is needed: weak GPS never stops a recording. If the permission is removed during a recording, the recording goes on, and the page asks before the next one.
+
+\subsection{ZIP download}
+After a conversation, the person can download the recording as a ZIP. With \code{CHATBOT_LOCATION_ZIP=1} the ZIP also has \code{location.txt}: city, state, coordinates, accuracy, time and a map link. Without this flag no location is in any download.
+
+\subsection{Voice}
+A switch offers a Male and a Female voice. Every page load starts on Female. The voice cannot change during a conversation, and a continued recording keeps its voice.
+
+\subsection{Admin}
+The top-right button opens a panel with the tab \emph{Custom questions}. After login, the admin uploads a \code{.txt} file with one question on each line (at most 20). The app writes a Hindi, a Bengali and an easier version of each. The admin checks them and taps \emph{Make active}. From then on, every new custom interview of every user asks all of these questions in a random order.
+\begin{itemize}
+\item The set stays active after logout and restart, until the admin changes it. The built-in questions are never deleted.
+\item Interviews that have already started keep their own questions.
+\item A backup of each replaced set is kept (the last 30).
+\item There is one admin account. Several people may use it at the same time. If two change the questions together, the second one is told and decides again.
+\end{itemize}
+\note[warn]{\textbf{The admin login protects only the questions.} It does not protect recordings, downloads or locations. Anyone who has a recording's ID can download it.}
+
+\section{Important decisions}
+\begin{longtable}{@{}L{3.5cm}L{6.4cm}L{5.7cm}@{}}
+\toprule \head{What we chose} & \head{Why} & \head{What else was possible}\\\midrule\endhead
+Gemini Live speaks and listens & Natural voice, can be interrupted; in our laptop tests it answered after about 3 seconds & Separate speech-to-text, text model and speech: more control, but slower and less natural\\
+The server decides the next question in custom mode & A model alone may skip, change or invent questions & One long prompt with all questions: simpler, but not reliable\\
+Gemini sees only the current question & It cannot jump ahead or mix questions & Giving it the full list\\
+Fixed questions in one file & Uploading a file was too difficult for many users; every interview is comparable & Every user uploads their own file (still in the code as a backup)\\
+Questions are spoken live, not from recorded clips & Same voice everywhere; new questions need no recording work & Recorded clips: always word for word, but fixed\\
+Location is required (when the flag is on) & The research needs to know where speech was recorded & Letting people say no (the behaviour without this flag)\\
+Permission is enough, a position is not needed & Weak GPS indoors must not cost us a recording & Waiting for GPS: safer data, lost recordings\\
+City and state from our own maps & No coordinates go to another company & An online map service: more detail, less private\\
+One admin account, created in the terminal & Small team; nothing to steal from the website or the code & Accounts for each person: better history, more work\\
+Everything new behind a flag, off by default & A problem is switched off in seconds, and the live site stays as it is & Changing the live behaviour directly\\
+Simple files on the disk, no database & Easy to copy, check and back up & A database: better for searching thousands of recordings\\\bottomrule
+\end{longtable}
+
+\section{Every flag}
+Flags are settings of the server. \code{1} means on. After a change, restart the app.
+
+\begin{longtable}{@{}L{5.9cm}L{1.5cm}L{8.2cm}@{}}
+\toprule \head{Flag} & \head{Default} & \head{What it does}\\\midrule\endhead
+\code{CHATBOT_FIXED_QUESTIONS} & off & Custom mode with the fixed questions (the current version). Needs no other custom flag and hides the older versions\\
+\code{CHATBOT_ADMIN_QUESTIONS} & off & The admin's tab. Works only together with the flag above\\
+\code{CHATBOT_VOICE_SWITCH} & off & Male / Female switch\\
+\code{CHATBOT_LOCATION} & off & Asks for the location and saves it; people can say no\\
+\code{CHATBOT_LOCATION_REQUIRED} & off & No recording without the location permission. Switches the flag above on by itself\\
+\code{CHATBOT_LOCATION_ZIP} & off & Location in every ZIP and on the saved screen. Needs a location flag. \textbf{Keep it off on the live site until downloads need a login}\\\midrule
+\multicolumn{3}{@{}l}{\emph{Older custom modes, kept as a backup}}\\
+\code{CHATBOT_CUSTOM} & off & First version: users type their own questions\\
+\code{CHATBOT_QUESTIONS_FILE} & off & \dots\ or upload a \code{.txt} file\\
+\code{CHATBOT_CUSTOM_LIVE} & off & \dots\ and are interviewed on the generic screen. Needs both flags above\\
+\code{CHATBOT_CUSTOM_SKIP} & on & \code{0} removes the Skip button of the first version\\\bottomrule
+\end{longtable}
+
+\head{Numbers that can be set in the same way}
+\begin{longtable}{@{}L{5.9cm}L{1.9cm}L{7.8cm}@{}}
+\toprule \head{Setting} & \head{Default} & \head{What it does}\\\midrule\endhead
+\code{CHATBOT_HARD_CAP_S} & 1200 & A conversation ends after this many seconds (20 minutes), in both modes\\
+\code{CHATBOT_TARGET_PERSON_S} & 300 & Seconds of the person's own voice before generic mode asks ``continue or stop?''\\
+\code{CHATBOT_SILENCE_MS} & 1600 & Silence that ends a turn, in milliseconds (the server's settings file uses 2000)\\
+\code{CHATBOT_CUSTOM_SILENT_S} & 15 & Custom mode: silence before the gentle reminder\\
+\code{CHATBOT_CUSTOM_PAUSE_S} & 25 & Custom mode: silence after the reminder before pause and save\\
+\code{CHATBOT_CONTINUE_MAX_AGE_S} & 21600 & How long a recording can be continued (6 hours)\\
+\code{CHATBOT_MAX_PER_KEY} & 4 & Conversations at the same time for each Gemini key\\
+\code{CHATBOT_MAX_SESSIONS} & not set & A fixed limit for the whole server instead\\
+\code{CHATBOT_SAVE_CONVERSATION} & 1 & \code{0}: do not save the file with both voices (the server's settings file uses 0)\\
+\code{PORT} & 7861 & The address number of the app\\
+\code{HTTPS} & off & \code{1}: open to phones on the same Wi-Fi, for tests\\\bottomrule
+\end{longtable}
+
+\head{Fine tuning: normally leave these alone}
+\begin{longtable}{@{}L{5.9cm}L{1.9cm}L{7.8cm}@{}}
+\toprule \head{Setting} & \head{Default} & \head{What it does}\\\midrule\endhead
+\code{CHATBOT_LONG_TURN_S} & 240 & Longest single answer in seconds before the bot is asked to reply\\
+\code{CHATBOT_QUIET_REPLY_S} & 4 & Ask Gemini to reply if it did not notice that the person stopped\\
+\code{CHATBOT_DONE_NUDGE_S} & 1.5 & After the Done button: ask again if no reply comes\\
+\code{CHATBOT_DONE_MIC_HOLD_S} & 1.5 & After the Done button: room noise is held back this long\\
+\code{CHATBOT_STALL_S}, \code{CHATBOT_STALL_PRESSED_S} & 8, 5 & No voice from Gemini for this long: ask once more (second number: after Done)\\
+\code{CHATBOT_QUICK_RELEASE} & 1 & Generic mode: if the fast word check finds nothing, the voice plays at once while the AI safety check still runs. \code{0} = off\\
+\code{CHATBOT_PRECHECK} & shadow & Quick safety check by rules: \code{off}, \code{shadow} (only written to the log) or \code{on}\\
+\code{CHATBOT_HEDGE_MODEL} & 3.1 flash lite & Backup text model for the safety check\\
+\code{CHATBOT_CUSTOM_SLOW_S}, \code{RETRY_S}, \code{OFFER_S} & 5, 12, 20 & Custom mode, no reply: show ``One moment'', ask again, offer buttons. All names begin with \code{CHATBOT_CUSTOM_}\\
+\code{CHATBOT_CUSTOM_DEMAND_S}, \code{AGAIN_S}, \code{MISS_S} & 0.5, 2, 6 & Custom mode: waiting times when Gemini's report is late or missing\\
+\code{CHATBOT_CUSTOM_LLM_SLOTS} & 3 & Translations at the same time\\
+\code{CHATBOT_CUSTOM_VOICE_AT_ONCE}, \code{CHATBOT_CUSTOM_VOICE_PER_DAY} & 1, 10 & First custom version with the voice switch: interviews with a Gemini voice at once, and connections per day. 0 = no limit\\
+\code{CHATBOT_TEST_HOOKS} & off & Only for tests. Never on the live site\\\bottomrule
+\end{longtable}
+\textbf{Keys} belong in the file \code{.env}, never in the code: \code{GEMINI_API_KEY}, more keys as \code{GEMINI_API_KEY_2} and so on, and \code{CUSTOM_GEMINI_API_KEY} (optional, a separate key for the text jobs of custom mode).
+
+\section{How to change things}
+\begin{longtable}{@{}L{4.0cm}L{5.5cm}L{6.1cm}@{}}
+\toprule \head{I want to change \dots} & \head{File or setting} & \head{How}\\\midrule\endhead
+the custom questions, without code & Admin tab & Upload a \code{.txt} file, check, \emph{Make active}\\
+the built-in questions and their easier versions & \code{interview/fixed_questions.json} & Change \code{text} and \code{easier} in all three languages. Then run the check below\\
+how many built-in questions are asked & same file, \code{how_many_to_ask} & A number from 1 to 20 (now 5). Uploaded sets always ask all\\
+greeting and goodbye of the built-in questions & same file, \code{lines} & Change all three languages\\
+greeting and goodbye for uploaded questions & \code{interview/admin_questions.py}, \code{LINES} & Change the text, restart\\
+the prompt of custom mode & \code{interview/fixed_questions.py}, \code{PROMPT} & Change the text, restart, make a real test in both languages\\
+the prompt of generic mode & \code{interview/prompts.py} & As above. The greetings are in \code{interview/handsfree.py}\\
+the male voice & \code{interview/voice.py}, \code{VOICES} & Another Gemini voice name; then make its stored lines again with \code{field_tools/make_voice_clips.py}\\
+the time limit & \code{CHATBOT_HARD_CAP_S} & Seconds. Counts for both modes\\
+the 5 minutes of generic mode & \code{CHATBOT_TARGET_PERSON_S} & Seconds of the person's voice\\
+the location rule & \code{CHATBOT_LOCATION_REQUIRED} & \code{1} = required. For the earlier rule (people can say no): \code{0}, and \code{CHATBOT_LOCATION=1}\\
+the location message and steps & \code{interview/web/location_required.js}, \code{T} & Three languages; keep them the same in meaning\\
+the look of the page & \code{interview/web/index.html} & Also change \code{PAGE_BUILD} there, so phones load the new page\\\bottomrule
+\end{longtable}
+\textbf{Check of the built-in questions} (it names the mistake, if there is one):\nopagebreak
+
+\code{.venv/bin/python -m interview.fixed_questions}
+
+\section{Run, test, deploy, go back}
+\subsection{Run on a laptop}
+You need Python 3.12, \code{ffmpeg} and a Gemini API key. The README has the first set-up. Then, in the project folder:
+\begin{quote}\small\ttfamily CHATBOT\_FIXED\_QUESTIONS=1 CHATBOT\_ADMIN\_QUESTIONS=1 CHATBOT\_VOICE\_SWITCH=1 \textbackslash\\ CHATBOT\_LOCATION\_REQUIRED=1 .venv/bin/python -m interview.web\end{quote}
+Open \code{http://127.0.0.1:7861} in Chrome. For phones on the same Wi-Fi, put \code{HTTPS=1} in front and open the printed address.
+
+Create the admin account (you type the password hidden; it is never shown):\\
+\code{.venv/bin/python -m interview.admin_account}
+
+\subsection{Test}
+\begin{itemize}
+\item \code{./run_tests.sh} runs all server checks. They use a fake Gemini: no key, no quota, no real recordings.
+\item \code{node interview/ui_test.mjs .venv/bin/python} uses the real page in Chrome. Run at most two groups at once, for example with \code{ONLY='^admin'}.
+\item \code{field_tools/fixed_talk.py} makes two short real interviews with a computer voice and compares every sentence. It uses the free Gemini quota.
+\end{itemize}
+Last results (24 December 2026): 337 server checks and 59 page tests, all passed.
+
+\subsection{Deploy}
+\note[warn]{Nothing described as new in this guide is on the live site yet. Deploying is a decision of the team.}
+\begin{enumerate}
+\item Try the new version in a \textbf{separate folder} with its own port, not in the live folder.
+\item In the live folder, write down the current version (\code{git log -1}). Update with \code{git pull}, after the team has put the new version into the repository that the live folder uses. Never delete \code{.env} (the key) or \code{interview/out/} (recordings, admin account, active questions). Never run \code{git clean -x}.
+\item Create the admin account in the live folder, as the user that runs the app.
+\item Add the flags to the web service, next to the other \code{Environment=} lines.
+\item Restart the service when nobody is talking.
+\item Make one short conversation in each mode, on a real phone. Check that it was saved.
+\end{enumerate}
+A normal update keeps the admin account and the active questions: they are in \code{interview/out/admin/}, which git ignores. This was tested with two updates in a row.
+
+\subsection{Go back}
+\begin{itemize}
+\item \textbf{Fastest:} remove the flag and restart. The feature is gone, the data stays.
+\item \textbf{An older version of the code:} \code{git checkout} with one of the tags \code{before-location-required}, \code{before-admin-questions}, \code{before-fixed-questions}, or with the version written down before the update. Then restart.
+\item \textbf{Earlier uploaded questions:} copy the file from \code{interview/out/admin/backups/} over \code{interview/out/admin/active.json}. No restart is needed.
+\end{itemize}
+
+\section{What is saved, where, and who can see it}
+Everything is on the server under \code{interview/out/}. ``Server'' means people who can log in to the server. ``Link'' means anyone who has the recording's ID, because downloads have no login yet.
+
+\begin{longtable}{@{}L{5.2cm}L{6.9cm}L{3.5cm}@{}}
+\toprule \head{File} & \head{What is in it} & \head{Who can see it}\\\midrule\endhead
+\code{sessions/ID/person_16k.wav} (Hindi: \code{sessions_hindi/}) & Only the person's voice & Server, link\\
+\code{conversation_24k.wav} & Both voices, if switched on & Server, link\\
+\code{session.json} & Times, what was heard and said, summary & Server, link\\
+\code{questions.json}, \code{questions_and_answers.txt} & Custom mode: questions, order, the person's exact words & Server, link\\
+\code{location.json} & Position and time, or the reason why it is missing & Server only\\
+\code{location.txt} (made for the ZIP) & Position, city, state, map link; only with \code{CHATBOT_LOCATION_ZIP=1} & Link\\
+\code{recording_names.csv} & Names that people typed for their recording & Server only\\
+\code{*.jsonl} log files & Details of every turn, with the words & Server only\\
+\code{admin/account.json} & Username and a salted hash. The password itself is not stored & Server only\\
+\code{admin/active.json}, \code{admin/backups/} & The admin's questions & Server only\\
+\code{admin/admin_log.jsonl} & Times of logins, failed logins and question changes & Server only\\\bottomrule
+\end{longtable}
+
+\textbf{What Google receives:} the voice and the texts of the conversation, because Gemini listens, speaks and translates. Uploaded questions are sent for translation. The location is never sent. On the free plan, Google may use the data to improve its products; read Google's current terms before collecting real data.
+
+\textbf{Before sharing a recording folder,} remove \code{location.json}. Treat voices and transcripts as personal data.
+
+\section{Known problems and what is not tested}
+\subsection{Known problems}
+\begin{itemize}
+\item Downloads have no login. Anyone with a recording's ID can get it.
+\item A long custom interview may not fit into 20 minutes. The remaining questions are then not asked.
+\item Gemini sometimes speaks before its report. The app recovers, but the answer comes a few seconds later. In the last real test this happened once in 17 replies.
+\item Gemini's short reactions are its own words. Once a reaction had a small opinion, and once a word in a wrong script.
+\item In generic mode Gemini often forgets its safety report. The app then uses a second check.
+\item The number of free Gemini conversations per day is not known to us.
+\item Without the new flags, an immediate \emph{Continue} after a page reload can be refused for one or two seconds. With fixed questions or required location this is repaired.
+\item Admin sessions end when the app restarts. The app must run as one process, as it does now.
+\item The free tunnel address can change after a problem at Cloudflare.
+\end{itemize}
+\subsection{Not tested yet}
+\begin{itemize}
+\item Real people's voices in custom mode, and other people talking nearby. All tests used a computer voice.
+\item Real phones: Chrome on Android and Safari on iPhone, above all the location messages, the automatic start after \emph{Allow}, and the admin tab.
+\item Safari on a Mac, and other browsers.
+\item A real interview with uploaded questions. The translation was tested once with three questions.
+\item Interviews longer than 15 minutes, and 20 questions in one interview.
+\item Many people at the same time, and the lab's server.
+\item The Hindi and Bengali wording: native speakers should read all questions and messages.
+\end{itemize}
+\end{document}

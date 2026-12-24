@@ -1,0 +1,13 @@
+# Bengali voice chatbot - keeps the public address alive (probe every 90 s, heal only on a real failure).
+[Unit]
+Description=Bengali voice chatbot - tunnel watchdog
+After=chatbot-store-tunnel.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/bash /home/llm/Navneet/chatbot_store/field_tools/ops/tunnel-watchdog.sh
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,23 @@
+# Bengali voice chatbot (~/Navneet/chatbot_store) - the web app on 127.0.0.1:7870 (7861/7862 are other services').
+# Source of truth: field_tools/ops/ ; installed by copying to ~/.config/systemd/user/.
+[Unit]
+Description=Bengali voice chatbot - web app on 127.0.0.1:7870
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/llm/Navneet/chatbot_store
+Environment=PORT=7870
+Environment=CHATBOT_MAX_PER_KEY=4
+Environment=CHATBOT_SILENCE_MS=2000
+Environment=CHATBOT_SAVE_CONVERSATION=0
+Environment=PYTHONUNBUFFERED=1
+Environment=PATH=/home/llm/whisper-project/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/llm/Navneet/chatbot_store/.venv/bin/python -m interview.web
+Restart=always
+RestartSec=5
+StandardOutput=append:/home/llm/Navneet/chatbot_store/field_tools/logs/web.log
+StandardError=append:/home/llm/Navneet/chatbot_store/field_tools/logs/web.log
+
+[Install]
+WantedBy=default.target

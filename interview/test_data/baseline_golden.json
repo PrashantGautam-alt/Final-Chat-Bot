@@ -1,0 +1,233 @@
+{
+ "continued_turns": [
+  1,
+  2
+ ],
+ "ended_keys": [
+  "saved",
+  "stop_reason",
+  "summary",
+  "type"
+ ],
+ "files": [
+  "conversation_24k.wav",
+  "person_16k.wav",
+  "session.json"
+ ],
+ "info_keys": [
+  "computer_voice",
+  "page_build"
+ ],
+ "load": {
+  "live": 0,
+  "per_key": []
+ },
+ "message_types": [
+  "audio",
+  "bot_line",
+  "bot_partial",
+  "ended",
+  "heard_partial",
+  "started",
+  "thinking",
+  "turn",
+  "voice_saved"
+ ],
+ "pause_person_seconds": 3.0,
+ "person_wav_sha": "02e6db59b99e2f37b7af968d6345340477d936479069b844231ed4194920ef82",
+ "ptt_answer_keys": [
+  "audio",
+  "danger",
+  "done",
+  "events",
+  "heard",
+  "ignored",
+  "kind",
+  "language",
+  "profile",
+  "replaced",
+  "said",
+  "stats",
+  "timing",
+  "turn",
+  "via"
+ ],
+ "ptt_files": [
+  "conversation_24k.wav",
+  "person_16k.wav",
+  "session.json"
+ ],
+ "ptt_start_keys": [
+  "audio",
+  "said",
+  "session_id",
+  "stats",
+  "timing"
+ ],
+ "saved_block": {
+  "conversation": true,
+  "folder": "sessions",
+  "language": "bn",
+  "ok": true,
+  "person_seconds": 3.2
+ },
+ "session_json_keys": [
+  "audio_format",
+  "computer_voice_turns",
+  "conversation_format",
+  "files",
+  "folder",
+  "real_speech_seconds",
+  "session_id",
+  "started",
+  "summary",
+  "turns"
+ ],
+ "session_summary_keys": [
+  "answer_languages",
+  "bot_speech_s",
+  "danger_flag",
+  "duration_s",
+  "ended_because",
+  "events",
+  "flag_misses",
+  "latency",
+  "mode",
+  "note",
+  "pauses",
+  "person",
+  "person_share",
+  "person_speech_estimated",
+  "person_speech_s",
+  "personal_questions_ok",
+  "prompt_version",
+  "reconnects",
+  "recordings",
+  "reply_shapes",
+  "safety_gate_shadow",
+  "session_id",
+  "topic_changes",
+  "topics",
+  "transcript",
+  "turns"
+ ],
+ "started_keys": [
+  "continued",
+  "lang",
+  "said",
+  "session_id",
+  "silence_ms",
+  "stats",
+  "timing",
+  "topic",
+  "type"
+ ],
+ "status_keys": [
+  "conversation",
+  "finished",
+  "language",
+  "ok",
+  "person_seconds",
+  "session_id"
+ ],
+ "topics": {
+  "topics": [
+   {
+    "en": "Your choice",
+    "id": "choice",
+    "personal": false
+   },
+   {
+    "en": "Your day",
+    "id": "day",
+    "personal": true
+   },
+   {
+    "en": "Where you grew up",
+    "id": "home",
+    "personal": true
+   },
+   {
+    "en": "Their work",
+    "id": "work",
+    "personal": true
+   },
+   {
+    "en": "Festivals at home",
+    "id": "family_fest",
+    "personal": true
+   },
+   {
+    "en": "A childhood memory",
+    "id": "childhood",
+    "personal": true
+   },
+   {
+    "en": "Food",
+    "id": "food",
+    "personal": false
+   },
+   {
+    "en": "Films and songs",
+    "id": "films",
+    "personal": false
+   },
+   {
+    "en": "Festivals",
+    "id": "festivals",
+    "personal": false
+   },
+   {
+    "en": "Places and travel",
+    "id": "travel",
+    "personal": false
+   },
+   {
+    "en": "Seasons and weather",
+    "id": "seasons",
+    "personal": false
+   },
+   {
+    "en": "Sports and games",
+    "id": "sports",
+    "personal": false
+   },
+   {
+    "en": "Markets and shopping",
+    "id": "markets",
+    "personal": false
+   },
+   {
+    "en": "Phones and technology",
+    "id": "phones",
+    "personal": false
+   }
+  ]
+ },
+ "turns": [
+  {
+   "end_s": 1.5,
+   "heard": "আজ সকালে আমি বাজারে গিয়েছিলাম অনেক ভিড় ছিল",
+   "person_seconds": 1.5,
+   "said": "বাজারে কী কী কিনলেন, একটু বলুন তো?",
+   "source": "mic",
+   "start_s": 0.0,
+   "turn": 1
+  },
+  {
+   "end_s": 3.7,
+   "heard": "আজ সকালে আমি বাজারে গিয়েছিলাম অনেক ভিড় ছিল",
+   "person_seconds": 1.7,
+   "said": "বাজারে কী কী কিনলেন, একটু বলুন তো?",
+   "source": "mic",
+   "start_s": 2.0,
+   "turn": 2
+  }
+ ],
+ "zip_names": [
+  "conversation_24k.wav",
+  "person_16k.wav",
+  "session.json",
+  "test_name.wav"
+ ]
+}
