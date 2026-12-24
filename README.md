@@ -14,6 +14,8 @@ Built by Prashant Gautam and Vaibhav Negi (IE624, IIT Bombay, with TCA2I), Nov�
 
 ## Start here (for the team)
 
+**To put it on a website, follow [SETUP.md](SETUP.md)**: every step, for beginners. The steps below are for a laptop.
+
 **Nothing new in this version is on the live site yet.** Please try it on a laptop first.
 
 1. Get the code (§0), set it up and add your Gemini key (§1 and §2).
@@ -48,15 +50,13 @@ More detail: `docs/Chatbot_Engineering_Guide.tex` (the guide), `CHATBOT_CHANGES.
 
 ## 0. Get the code
 
-The repository is private: you need an invitation from Prashant.
-
 ```bash
 git clone https://github.com/PrashantGautam-alt/Final-Chat-Bot.git
 cd Final-Chat-Bot
 ```
 
-This repository starts with the version of 24 December 2026. The older versions and the tags named in the guide are in the earlier private
-repository `final_chatbot`.
+This repository starts with the version of 24 December 2026. The older versions and the tags named in the guide are kept in a private
+repository.
 
 ## 1. What you need
 
