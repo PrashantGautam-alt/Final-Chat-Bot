@@ -51,8 +51,8 @@ More detail: `docs/Chatbot_Engineering_Guide.tex` (the guide), `CHATBOT_CHANGES.
 The repository is private: you need an invitation from Prashant.
 
 ```bash
-git clone https://github.com/PrashantGautam-alt/Final-Chat-Board.git
-cd Final-Chat-Board
+git clone https://github.com/PrashantGautam-alt/Final-Chat-Bot.git
+cd Final-Chat-Bot
 ```
 
 This repository starts with the version of 24 December 2026. The older versions and the tags named in the guide are in the earlier private
