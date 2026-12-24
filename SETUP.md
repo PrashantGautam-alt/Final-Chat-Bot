@@ -197,7 +197,8 @@ sudo systemctl enable --now chatbot
 curl http://127.0.0.1:7861/api/load
 ```
 
-You should see something like `{"live":0,"max":4,"keys":1,"per_key":[]}`. `"keys":1` means that your key was found. If you see an error, go to
+You should see something like `{"live":0,"max":4,"keys":1,"per_key":[]}`. This means that the app runs. (`"keys":1` only means that there is a key in
+`.env`. Whether the key is right, you see in the first conversation.) If you see an error, go to
 [step 16](#16-if-something-does-not-work).
 
 The app listens only inside the server. That is on purpose. Do **not** open port 7861 in the firewall.
