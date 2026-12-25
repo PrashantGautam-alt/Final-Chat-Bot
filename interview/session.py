@@ -302,8 +302,17 @@ class Interview:
     def _note(self, kind, data):
         if self._log.closed:
             return
-        self._log.write(json.dumps({"t": round(time.time(), 2), "kind": kind, "data": data}, ensure_ascii=False) + "\n")
-        self._log.flush()
+        try:
+            self._log.write(json.dumps({"t": round(time.time(), 2), "kind": kind, "data": data}, ensure_ascii=False) + "\n")
+            self._log.flush()
+        except OSError:                                  # 25 Dec: a full disk: the log must never stop the conversation or its saving
+            pass
+
+    def _close_log(self):
+        try:
+            self._log.close()
+        except OSError:
+            pass
 
     def elapsed(self):
         if self.t_start is None:
@@ -347,7 +356,7 @@ class Interview:
         self.reconnects = getattr(self, "reconnects", 0) + 1
 
     async def __aexit__(self, *exc):
-        self._log.close()
+        self._close_log()
         await self._cm.__aexit__(*exc)
 
     async def _read_reply(self, timeout=REPLY_TIMEOUT, on_first_audio=None, on_audio=None):

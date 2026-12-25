@@ -25,6 +25,7 @@ from interview import captions, custom, custom_llm, prompts, questions_file, voi
 from interview.handsfree import HandsFree, trim_silence
 from interview.prompts import EMERGENCY_LINE, EMERGENCY_LINE_HI, HINDI_EXTRA, RANDOM_TOPICS
 from interview.question_manager import REPORTS, Questions, fixed_captions, greeting
+from interview.recorder import replace_file
 from interview.session import HARD_CAP, hedged_json, script_language
 
 captions._FIXED.update({captions._key(k): v for k, v in fixed_captions().items()})      # our fixed lines need no translation
@@ -194,6 +195,7 @@ def _to_16k(pcm24k):
 class CustomLive(HandsFree):
     TOOL, PROMPT = TOOL, PROMPT                          # fixed_questions.py has its own
     ABOUT = "Interview with the user's own questions."
+    LIMIT_S = None                                       # None = generic mode's HARD_CAP; fixed_questions.py has its own
 
     def _questions(self, items, lang):
         return Questions(items, lang)
@@ -291,10 +293,9 @@ class CustomLive(HandsFree):
         try:
             for name, text in (("questions.json", json.dumps({"language": self.lang, "saved": time.strftime("%Y-%m-%d %H:%M:%S"), **self.Q.view(), **self._more()}, ensure_ascii=False, indent=1).encode()),
                                ("questions_and_answers.txt", self.Q.as_text(self.session_id).encode("utf-8-sig"))):      # the mark lets every Windows show Hindi
-                tmp = self.recorder.dir / (name + ".part")
-                tmp.write_bytes(text)
-                os.replace(tmp, self.recorder.dir / name)
+                replace_file(self.recorder.dir / name, lambda f, text=text: f.write_bytes(text))
         except OSError as e:
+            self.save_failed = True
             self._note("save_questions_error", type(e).__name__)
 
     def finish_recording(self, summary=None):
@@ -311,7 +312,7 @@ class CustomLive(HandsFree):
             return
         t, n, heard = self.cur, self.turn_no + 1, self._heard()
         mine = t is not None and not t["done"] and t["person"] and "result" in t
-        q, result = (t["q"], t["result"]) if mine else (self.Q.i if self.Q.phase in ("ask", "early") else None, "unfinished")
+        q, result = (t["q"], t["result"]) if mine else (self.Q.about(), "unfinished")
         super()._flush_unanswered()
         saved = n in self.recorder.turns
         if saved or heard:
@@ -326,7 +327,7 @@ class CustomLive(HandsFree):
         """Said just before Pause or Next question: kept with the question it was about."""
         if self.free:
             return super()._save_unanswered(note, bot_text)
-        n0, k, heard, q = self.turn_no, len(self.turns), self._heard(), self.Q.i if self.Q.phase in ("ask", "early") else None
+        n0, k, heard, q = self.turn_no, len(self.turns), self._heard(), self.Q.about()
         self.heard_buf = [heard]
         secs = super()._save_unanswered(note, bot_text)
         self.turns[k:] = [x for x in self.turns[k:] if x["who"] == "PERSON"]
@@ -494,7 +495,7 @@ class CustomLive(HandsFree):
         """One message of the person -> the question manager -> the next step."""
         result = a.get("result") if a.get("result") in REPORTS else "not_an_answer"
         sure = a.get("sure") is not False and a.get("result") in REPORTS
-        heard, i = self._heard(), self.Q.i if self.Q.phase in ("ask", "early") else None
+        heard, i = self._heard(), self.Q.about()
         words = bool(heard) or len(t.get("pcm") or b"") >= 16000
         self.reminded = False
         if t["flag"] == "danger":
@@ -512,8 +513,9 @@ class CustomLive(HandsFree):
                 t.update(q=i - 1 if i and heard else i, result="answered" if i and heard else "not_an_answer" if heard else "asks_to_repeat")
             if result == "answered" and i is not None and custom_llm.says_dont_know(heard):
                 self.Q.mark(i, "says_dont_know")
-            if self.elapsed() >= HARD_CAP and self.Q.phase != "bye":
-                self.stop_reason = f"time cap ({HARD_CAP // 60} min)"
+            limit = HARD_CAP if self.LIMIT_S is None else self.LIMIT_S
+            if self.elapsed() >= limit and self.Q.phase != "bye":
+                self.stop_reason = f"time cap ({limit // 60} min)"
                 step = self.Q.bye("React in a few words. ")
             t["events"].append(f"question {'-' if i is None else i + 1}: {result.replace('_', ' ')} -> {step['kind'].replace('_', ' ')}")
         await self._take(step)
@@ -594,7 +596,7 @@ class CustomLive(HandsFree):
         await asyncio.sleep(MISS_S)
         if self.miss is not t or self.closed or self.done or self.paused or self.reconnecting:
             return
-        i, spoke = self.Q.i if self.Q.phase in ("ask", "early") else None, bool(self._heard() or len(t.get("pcm") or b"") >= 16000)
+        i, spoke = self.Q.about(), bool(self._heard() or len(t.get("pcm") or b"") >= 16000)
         t.update(q=i, result="no_report" if spoke else "asks_to_repeat", cancelled=True)
         t["events"].append("no report, also not when asked: kept, please check" if spoke else "nothing was understood: asked again")
         self._note("report_never_came", {"turn": t["id"]})
@@ -695,7 +697,7 @@ class CustomLive(HandsFree):
             if later:
                 self.heard_buf = later
             if t.get("turn_no"):
-                q = t["q"] if "q" in t else self.Q.i if self.Q.phase in ("ask", "early") else None
+                q = t["q"] if "q" in t else self.Q.about()
                 self.Q.add_words(q, t["turn_no"], t.get("heard"), t.get("result", "unfinished"))
                 self._save_questions()
         elif t.get("no_text"):

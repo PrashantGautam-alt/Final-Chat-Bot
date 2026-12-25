@@ -15,6 +15,7 @@ run "custom live, rules"    "$PY" -W ignore -m unittest interview.test_custom_li
 run "custom live, talk"     "$PY" -W ignore -m unittest interview.test_custom_live.Live
 run "fixed questions, rules" "$PY" -W ignore -m unittest interview.test_fixed.File interview.test_fixed.Rules
 run "fixed questions, talk" "$PY" -W ignore -m unittest interview.test_fixed.Talk
+run "safe saving"           "$PY" -W ignore -m interview.test_saving
 run "location required"     "$PY" -W ignore -m interview.test_location_required
 run "admin, login"          "$PY" -W ignore -m unittest interview.test_admin.Login
 run "admin, questions"      "$PY" -W ignore -m unittest interview.test_admin.Sets

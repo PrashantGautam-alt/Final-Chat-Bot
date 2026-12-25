@@ -4,11 +4,15 @@ import json, os, re
 
 import uvicorn
 
-from interview import admin, web
+from interview import admin, fixed_questions, storage, web
 from interview.fake_gemini import Sandbox
 
 
 FAILS = {"n": 0}
+ASK = int(os.environ.get("TEST_HOW_MANY", "5"))          # the page tests speak at real speed: 5 questions, not 20 (test_fixed.py asks all 20)
+_load, _free = fixed_questions.load, storage._free_mb
+storage._free_mb = lambda d: float((web.SESSIONS_DIR.parent / "free_mb").read_text()) if (web.SESSIONS_DIR.parent / "free_mb").exists() else _free(d)      # a page test can "fill" the disk
+fixed_questions.load = lambda path=None: {**_load(path), "how_many": ASK}
 
 
 def answer(contents):

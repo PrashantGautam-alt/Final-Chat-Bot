@@ -525,7 +525,7 @@ body.hf-running .endrow{display:flex}
 
 <script>
 const $ = s => document.querySelector(s);
-const PAGE_BUILD = '2026-12-24-location-required';           // bump on every page change: old copies on phones reload
+const PAGE_BUILD = '2026-12-25-safe-saving';           // bump on every page change: old copies on phones reload
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>';
 const LABEL = {paused:'Paused', idle:'Ready', connecting:'Connecting', speaking:'Speaking', ready:'Your turn', listening:'Listening', thinking:'Thinking', done:'Complete'};

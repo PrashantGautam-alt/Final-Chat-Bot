@@ -1,5 +1,5 @@
 {
- "how_many_to_ask": 5,
+ "how_many_to_ask": 20,
  "questions": [
   {"id": 1,
    "en": {"text": "Where are you travelling to, and what made you choose that place?", "easier": "Where are you going? Why that place?"},

@@ -91,6 +91,7 @@ class Questions:
         self.q = [{"original": x["original"], "text": x["text"], "easy": x["easy"], "status": None, "tries": 0, "extra": 0,
                    "part": False, "easy_used": False, "unsure": 0, "said": [], "check": []} for x in items]
         self.i, self.phase = 0, "ask"          # ask -> (early: "end or continue?" with questions left) -> end -> free / bye
+        self.unasked = False                   # 25 Dec: "shall we end here?" came before the current question was ever asked (set in fixed_questions.py)
         self.unclear = 0                       # unclear or silent replies to "end or continue?"
 
     # ---------- steps ----------
@@ -117,7 +118,7 @@ class Questions:
             check = "unclear"
         if check and check not in q["check"]:
             q["check"].append(check)
-        self.i, self.phase, self.unclear = self.i + 1, "ask", 0
+        self.i, self.phase, self.unclear, self.unasked = self.i + 1, "ask", 0, False
         if self.i < len(self.q):
             self.q[self.i]["tries"] = 1
             return self._step("question", f"{lead} ask this new CURRENT QUESTION, word for word, and nothing else:", self.q[self.i]["text"])
@@ -185,6 +186,8 @@ class Questions:
             return self.bye("React in a few words. ")
         if result == "wants_to_continue":
             return self._go_on()
+        if self.unasked and words and result in ("answered", "partly_answered", "does_not_know", "refuses"):
+            return self._go_on()                             # no answer to a question they never heard: ask it now
         if self.phase == "early" and words and result in ("answered", "partly_answered", "does_not_know", "refuses"):
             self.phase = "ask"                               # they simply went on with the question
             return self.report(result, False, missing, sure)
@@ -192,6 +195,9 @@ class Questions:
 
     def _go_on(self):
         self.unclear = 0
+        if self.unasked:
+            self.phase, self.unasked = "ask", False
+            return self._step("question", "React in a few words. Then ask this new CURRENT QUESTION, word for word, and nothing else:", self.q[self.i]["text"])
         if self.phase == "early":
             self.phase = "ask"
             return self._again("Say in a few words that you are glad. Then", count=False)
@@ -210,6 +216,8 @@ class Questions:
         """The Next question button.  unjudged: they had answered, but no report came."""
         if self.phase not in ("ask", "early"):
             return None
+        if self.unasked:                                     # pressed at "end or continue?": the question they have not heard yet
+            return self._go_on()
         lead = "Say in a few words that you go on to the next question. Then" if self.i + 1 < len(self.q) else "Without any other words,"
         return self._close("no clear answer" if unjudged else "skipped", lead, "no_report" if unjudged else None)
 
@@ -234,6 +242,10 @@ class Questions:
         return self._again(f"Say exactly: {self.line['back']} Then" if lead else "Without any other words,", easy=q["easy_used"], count=False, kind="back")
 
     # ---------- the person's own words ----------
+    def about(self):
+        """Which question the person's words belong to now, or None."""
+        return self.i if self.phase in ("ask", "early") and not self.unasked else None
+
     def add_words(self, i, turn, words, result):
         if i is None or not 0 <= i < len(self.q):
             return

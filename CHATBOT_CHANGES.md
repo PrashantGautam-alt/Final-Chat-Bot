@@ -5,7 +5,7 @@
 | **Purpose** | Records what we add to the chatbot, and how each feature saves its data |
 | **Base version** | Swapnali's version of 17 December 2026 (commit `220dd60`) |
 | **Our branch** | `feature/location-and-custom-mode` |
-| **Last updated** | 24 December 2026 |
+| **Last updated** | 25 December 2026 |
 | **Deployment** | The changes in this document are not deployed on the lab server |
 
 ## 1. Status
@@ -219,7 +219,7 @@ The bot's voice in custom mode is not saved. Recordings made before this change 
 | Position from before the start, less than 10 minutes old | "Older position", with its time |
 | Position more than 10 minutes old | "Location not available", with the reason; the position is not saved |
 | Refused, or not found | "Location not available", with the reason |
-| Continued recording | One part for each place, with its time |
+| Continued recording | One table if all parts were made at the same place (25 December); else one part for each place, with its time |
 | Within about 1 km of a state border | "Not certain", with the names of both states |
 | Not inside a known city | "Nearest town", with the distance |
 
@@ -292,7 +292,7 @@ The answers are the person's own words from the speech recogniser, not a summary
 
 ### 10.2 The questions
 
-All questions, easier versions and fixed lines are in one file, `interview/fixed_questions.json`. It has 20 questions about a trip in English, Hindi and Bengali. `how_many_to_ask` sets how many are asked (now 5). They are chosen at random, in a new random order each time, without repeats. Users cannot see or change the list. `python -m interview.fixed_questions <folder>` checks the file and writes the questions and the prompt as text files.
+All questions, easier versions and fixed lines are in one file, `interview/fixed_questions.json`. It has 20 questions about a trip in English, Hindi and Bengali. `how_many_to_ask` sets how many are asked (25 December: now all 20; before: 5). They come in a new random order each time, without repeats. Custom mode ends by itself after 40 minutes (generic mode: 20). Users cannot see or change the list. `python -m interview.fixed_questions <folder>` checks the file and writes the questions and the prompt as text files.
 
 ### 10.3 Rules
 
@@ -390,3 +390,5 @@ The baseline tests check that generic mode still behaves as in the base version,
 | 24 Dec 2026 | Added admin login and admin questions for custom mode | New folder `out/admin/`; `questions.json` has `question_set` |
 | 24 Dec 2026 | Location can be required before every start | No new files; the reason is saved when GPS fails |
 | 24 Dec 2026 | Continue right after a reload waits until the recording is saved (only with fixed questions or required location) | None |
+| 25 Dec 2026 | Custom mode asks all 20 questions; one location table for one place | None |
+| 25 Dec 2026 | Safe saving: files replaced in one step (both modes); custom mode: Continue after a server crash, a message when the disk is full (`CHATBOT_MIN_FREE_MB`, 300) | New file `unfinished.part` in the recording's folder while a custom interview runs; deleted at the end, never in a ZIP |

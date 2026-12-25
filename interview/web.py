@@ -28,9 +28,9 @@ from interview.session import Interview
 from interview.handsfree import HandsFree, SILENCE_MS
 from interview.prompts import TOPICS
 from interview.captions import translate
-from interview.recorder import SESSIONS_DIR, SESSIONS_DIR_HI, SAFE_ID, SAFE_NAME
+from interview.recorder import SESSIONS_DIR, SESSIONS_DIR_HI, SAFE_ID, SAFE_NAME, recover
 from interview.run_interview import load_key, load_keys, speak_to_pcm16k, has_computer_voice
-from interview import admin, admin_questions, custom, custom_live, fixed_questions, location, location_zip, voice      # 23-24 Dec: CHATBOT_CUSTOM, _CUSTOM_LIVE, _FIXED_QUESTIONS, _LOCATION, _LOCATION_ZIP, _VOICE_SWITCH (off by default)
+from interview import admin, admin_questions, custom, custom_live, fixed_questions, location, location_zip, storage, voice      # 23-24 Dec: CHATBOT_CUSTOM, _CUSTOM_LIVE, _FIXED_QUESTIONS, _LOCATION, _LOCATION_ZIP, _VOICE_SWITCH (off by default)
 
 HERE = Path(__file__).resolve().parent
 app = FastAPI()
@@ -537,12 +537,21 @@ OPEN_SIDS = {}                                          # 17 Dec: recording id -
 CONTINUE_MAX_AGE_S = int(os.environ.get("CHATBOT_CONTINUE_MAX_AGE_S", str(6 * 3600)))
 
 
+def folder_of(sid, lang):
+    return (SESSIONS_DIR_HI if lang == "hi" else SESSIONS_DIR) / sid
+
+
 def continue_problem(sid, lang):
     """17 Dec: "Continue this recording" - only an existing, recently saved recording of this language that has no
     conversation open now.  Returns what is wrong (for the page), or None."""
     if not isinstance(sid, str) or not SAFE_ID.match(sid):
         return "This recording cannot be continued."
-    meta = (SESSIONS_DIR_HI if lang == "hi" else SESSIONS_DIR) / sid / "session.json"
+    meta = folder_of(sid, lang) / "session.json"
+    try:
+        recover(meta.parent)                             # 25 Dec: the server was killed during this custom interview
+    except Exception as e:                               # its files are damaged: leave them as they are
+        print(f"a stopped interview could not be prepared for Continue ({type(e).__name__})", flush=True)
+        return "This recording cannot be continued."
     if not meta.exists():
         return "This recording cannot be continued (not found)."
     if (meta.parent / "questions.json").exists():        # 24 Dec: an interview of custom mode: never go on with generic questions
@@ -697,6 +706,10 @@ async def ws_live(ws: WebSocket):
                     if problem:
                         await out_json({"type": "error", "error": problem, "continue_failed": True})
                         continue
+                if (fixed or cont and (folder_of(cont, lang) / "questions.json").exists()) and not storage.room(folder_of("", lang)):
+                    print("storage: a custom interview was refused, the disk is (almost) full", flush=True)      # 25 Dec
+                    await out_json({"type": "error", "error": storage.NO_ROOM})
+                    continue
                 if LIVE["n"] >= max_live():
                     await out_json({"type": "error", "error": "All lines are busy right now. Please try again in a "
                                                               "few minutes."})

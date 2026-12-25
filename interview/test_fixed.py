@@ -33,6 +33,10 @@ class File(unittest.TestCase):
                 self.assertTrue(q[l]["text"].endswith("?") and q[l]["text"] != q[l]["easier"], q["id"])
                 self.assertIsNone(custom_live._HINT.search(q[l]["easier"]), q["id"])      # no examples, no hints
 
+    def test_all_20_are_asked(self):
+        """25 Dec: the project owner's decision; before it was 5."""
+        self.assertEqual((DATA["how_many"], sorted(x["id"] for x in fq.pick(DATA, "bn"))), (20, list(range(1, 21))))
+
     def test_100_random_orders(self):
         for n in (5, 10, 20):
             orders = [[x["id"] for x in fq.pick({**DATA, "how_many": n}, "hi")] for _ in range(100)]
@@ -49,7 +53,7 @@ class File(unittest.TestCase):
             with self.assertRaises(fq.BadFile):
                 fq.load(bad(c))
         f = Path(tempfile.mkdtemp()) / "q.json"; f.write_text("{ not json"); self.assertRaises(fq.BadFile, fq.load, f)
-        self.assertEqual(fq.load(bad(lambda d: d["questions"].pop()))["how_many"], raw["how_many_to_ask"])      # 19 questions are fine
+        self.assertEqual(fq.load(bad(lambda d: (d["questions"].pop(), d.update(how_many_to_ask=19))))["how_many"], 19)      # 19 questions are fine
 
     def test_professors_files_match_the_app(self):
         q, p = fq.questions_txt(DATA), fq.prompt_txt(DATA, False)
@@ -157,6 +161,24 @@ class Talk(unittest.TestCase):
                 p.speak(); p.until("turn")
             p.speak(); p.until("ended")
         self.assertEqual(sorted(self.saved(p)["order"]), list(range(1, 21))); self.assertEqual({q["status"] for q in self.saved(p)["questions"]}, {"answered"}); self.assertEqual(len(set(self.w.said)), 21)
+
+    def test_long_interview(self):
+        """25 Dec: 20 questions may take longer than 20 minutes: at 25 minutes, with a lost Gemini line on the way, every question is still
+        asked; after 40 minutes it ends by itself, politely."""
+        self.many(20)
+        with TestClient(web.app) as self.client, self.page("hi") as p:
+            p.until("bot_line"); hf = web.OPEN_SIDS[p.started["session_id"]]["hf"]
+            for k in range(20):
+                if k == 6:
+                    hf.t_start -= 25 * 60
+                if k == 10:
+                    n = len(self.w.said); p.ws.portal.call(hf.live._drop) if hasattr(p.ws, "portal") else hf.live.q._loop.call_soon_threadsafe(hf.live.q.put_nowait, ConnectionError("1011 test drop")); p.until("question", "bot_line"); time.sleep(.5); self.assertGreater(len(self.w.said), n)
+                p.speak(); p.until("turn")
+            self.assertEqual(p.until("ended")["stop_reason"], "all questions done")
+        self.assertEqual({q["status"] for q in self.saved(p, "hi")["questions"]}, {"answered"})
+        with TestClient(web.app) as self.client, self.page("hi") as p:
+            p.until("bot_line"); web.OPEN_SIDS[p.started["session_id"]]["hf"].t_start -= 41 * 60; p.speak(); self.assertEqual(p.until("ended")["stop_reason"], "time cap (40 min)")
+        self.assertEqual(self.w.said[-1], DATA["lines"]["goodbye"]["hi"])
 
     def test_skip_all(self):
         with mock.patch.object(handsfree.time, "monotonic", handsfree.time.monotonic), self.page("hi") as p:

@@ -5,7 +5,7 @@ Whoever can download a recording's ZIP also gets its location: do not turn it on
 Read-only: everything here is made from location.json when somebody asks; nothing is changed or stored.
 City and state are looked up on this server (places.py).
 """
-import asyncio, datetime, io, json, time, zipfile
+import asyncio, datetime, io, json, math, time, zipfile
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
@@ -14,6 +14,7 @@ from interview import location, places, recorder
 
 NAME = "location.txt"
 ROUGH_M = 100                                            # less exact than this = "Approximate location"
+SAME_M, SAME_MOST_M = 100, 1000                          # parts closer than this were made at the same place (see _same)
 WAIT_S = 90                                              # the page searches for up to 60 s
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 CREDIT = "City and state: GeoNames (CC BY 4.0), DataMeet through geoBoundaries (CC BY 2.5 IN)."
@@ -96,9 +97,50 @@ def _json(f):
         return {}
 
 
+def _metres(a, b):
+    la, lb = math.radians(a["latitude"]), math.radians(b["latitude"])
+    h = math.sin((la - lb) / 2) ** 2 + math.cos(la) * math.cos(lb) * math.sin(math.radians(a["longitude"] - b["longitude"]) / 2) ** 2
+    return 2 * 6371000 * math.asin(min(1, math.sqrt(h)))
+
+
+def _same(a, b):
+    """Two parts at one place?  A phone never gives exactly the same position twice, so their accuracies count, up to SAME_MOST_M."""
+    return _metres(a, b) <= max(SAME_M, min(SAME_MOST_M, a["accuracy_m"] + b["accuracy_m"]))
+
+
+def _one_place(group):
+    """Parts made at the same place -> one entry: the most exact position, and when the first of them was recorded."""
+    best = min(group, key=lambda x: ("Older" in x["title"], x["capture"]["accuracy_m"]))
+    rows = best["rows"]
+    if best is not group[0] and not any(k == "Position from" for k, _ in rows):
+        first = next(v for k, v in group[0]["rows"] if k == "Recorded")
+        rows = [[k, first if k == "Recorded" else v] for k, v in rows]
+    return {**best, "rows": rows}
+
+
 def entries(folder):
-    """What is known about where this recording was made, one entry for each part ("Continue")."""
-    found = [_entry(c, time.time()) for c in _json(folder / location.FILE).get("captures", [])]
+    """Where this recording was made.  25 Dec: parts ("Continue") made at the same place are ONE entry without a "part"; only if the
+    place changed, or is not known for a part, every entry says which part it is.  location.json keeps every part as it was."""
+    all_, groups = _parts(folder), []
+    for i, e in enumerate(all_):
+        known = any(k == "Coordinates" for k, _ in e["rows"])
+        if known and groups and "capture" in groups[-1][0] and _same(groups[-1][0]["capture"], e["capture"]):
+            groups[-1].append(e)
+        else:
+            groups.append([{k: v for k, v in e.items() if known or k != "capture"}])
+    out, n = [], 0
+    for g in groups:
+        first, n = n + 1, n + len(g)
+        e = {k: v for k, v in (_one_place(g) if len(g) > 1 else g[0]).items() if k != "capture"}
+        if len(groups) > 1:
+            e["part"] = f"Part {n} of {len(all_)}" if len(g) == 1 else f"Parts {first} {'and' if len(g) == 2 else 'to'} {n} of {len(all_)}"
+        out.append(e)
+    return out
+
+
+def _parts(folder):
+    """One entry for each part of the recording."""
+    found = [{**_entry(c, time.time()), "capture": c} for c in _json(folder / location.FILE).get("captures", [])]
     parts = 1 + len(_json(folder / "session.json").get("earlier_parts") or [])
     old = [{"title": "Location not available", "rows": [["Reason", BEFORE]], "wait": False}] * max(0, parts - len(found))
     return old + found
@@ -108,9 +150,8 @@ def text(folder):
     """location.txt.  Never an error: a problem here must not cost anybody the ZIP."""
     try:
         all_, out = entries(folder), [f"Location of recording {folder.name}", ""]
-        for i, e in enumerate(all_):
-            if len(all_) > 1:
-                out += [f"Part {i + 1} of {len(all_)}"]
+        for e in all_:
+            out += [e["part"]] if "part" in e else []
             out += [e["title"]] * bool(e["title"]) + [f"{k + ':':<15}{v}" for k, v in e["rows"]] + [""]
         if any(r[0] == "Coordinates" for e in all_ for r in e["rows"]):
             out += ["The coordinates are the exact record. City and state are looked up from them.", CREDIT, ""]

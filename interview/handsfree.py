@@ -208,6 +208,7 @@ class HandsFree(Interview):
         self.forced = None              # next reply is a code correction: (tool answer, label)
         self.last_cut = None            # the last interrupted turn (for "what the person heard")
         self.resume_handle = None
+        self.save_failed = False
         self.reconnecting = False       # True while _recover runs: feed() sends nothing
         self.frames_skipped = 0         # mic pieces not sent during an outage (logged once per outage)
         self.feed_error_logged = False
@@ -296,7 +297,7 @@ class HandsFree(Interview):
         self.closed = True
         if self.reader:
             self.reader.cancel()
-        self._log.close()
+        self._close_log()
         try:
             await self._cm.__aexit__(None, None, None)
         except Exception:
@@ -711,6 +712,7 @@ class HandsFree(Interview):
             try:
                 total = await asyncio.to_thread(self.recorder.write_person_so_far, list(self.recorder._person))
             except Exception as e:
+                self.save_failed = True
                 self._note("pause_save_error", f"{type(e).__name__}: {str(e)[:150]}")
         rec["saved_s"] = total
         self.pauses.append(rec)
@@ -1555,6 +1557,7 @@ class HandsFree(Interview):
         try:
             total = await asyncio.to_thread(self.recorder.write_person_so_far, snap)
         except Exception as e:
+            self.save_failed = True                      # 25 Dec: custom mode tells the person (fixed_questions.py)
             self._note("save_progress_error", f"{type(e).__name__}: {str(e)[:150]}")
             return
         if total is None or self.done:

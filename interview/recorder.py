@@ -31,6 +31,7 @@ CONVO_FILE = "conversation_24k.wav"
 CONVO_RATE = 24000
 TURN_GAP = 0.4                        # push-to-talk: pause between turns in the conversation file
 JITTER_S = 0.25                       # hands-free: a mic gap longer than this is real (mute, reconnect), not network jitter
+PROGRESS = "unfinished.part"          # 25 Dec: what session.json would say if the server stopped now (custom mode); never in a ZIP
 SAFE_NAME = re.compile(r"^[a-z0-9_]+\.(wav|json)$")
 SAFE_ID = re.compile(r"^[a-f0-9]{12}$")
 
@@ -38,6 +39,52 @@ SAFE_ID = re.compile(r"^[a-f0-9]{12}$")
 def write_wav(path, pcm, rate):
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate); w.writeframes(pcm)
+
+
+def replace_file(path, write, sync=False):
+    """25 Dec: write(tmp), then put it in place in one step: a crash or a full disk leaves the old file whole."""
+    tmp = path.with_name(path.name + ".part")
+    try:
+        write(tmp)
+        if sync:                                         # really on the disk before the old file goes (also after a power cut)
+            with open(tmp, "rb+") as f:
+                os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def recover(folder):
+    """25 Dec: the server was killed during a custom interview: make its session.json from PROGRESS, so "Continue" can go on.
+    Only for a recording that is not open.  A damaged voice file raises: nothing is touched then."""
+    p, s = folder / PROGRESS, folder / "session.json"
+    if not p.is_file():
+        return False
+    d = json.loads(p.read_text(encoding="utf-8"))
+    try:
+        done = json.loads(s.read_text(encoding="utf-8")).get("continued_times", 0) if s.exists() else -1
+    except (ValueError, AttributeError):
+        done = -1
+    if done >= d.get("continued_times", 0):              # this part was finished after all
+        p.unlink()
+        return False
+    have = 0.0
+    if (folder / AUDIO_FILE).exists():
+        with wave.open(str(folder / AUDIO_FILE), "rb") as w:
+            have = w.getnframes() / w.getframerate()
+    for t in d["turns"]:
+        if t.get("end_s", 0) > have + .05:               # its words are known, but its voice was not written any more
+            for k in ("start_s", "end_s", "person_seconds"):
+                t.pop(k, None)
+            t["voice_lost"] = "the server stopped before this voice was saved"
+    d["real_speech_seconds"] = round(sum(t.get("person_seconds", 0) for t in d["turns"] if t.get("source") == "mic"), 1)
+    d["files"] = {"person": AUDIO_FILE} if have else {}
+    at = p.stat()
+    replace_file(s, lambda f: f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8"), sync=True)
+    os.utime(s, ns=(at.st_atime_ns, at.st_mtime_ns))     # its age counts from the last answer
+    p.unlink()
+    return True
 
 
 def place(track, at_s, pcm, rate):
@@ -88,6 +135,7 @@ class SessionRecorder:
         self._bot_end = 0.0                               # where the page's playback queue ends (seconds)
         self._cut = {}                                    # turn_id -> (seconds heard or None, clock time of the cut)
         self.finished = False
+        self.saved_s = 0.0                                # seconds of the person's voice that are really on the disk
         self._wlock = threading.Lock()              # progressive saves vs the final one: the final one wins
         self.started = time.strftime("%Y-%m-%d %H:%M:%S")
         self.earlier_parts = []                           # 17 Dec: "Continue this recording": the parts before
@@ -116,6 +164,7 @@ class SessionRecorder:
                     self._order.append(("person", piece))
             self.turns[n] = t
         self._person.sort(key=lambda x: self.turns[x[0]].get("start_s", 0))
+        self.saved_s = round(sum(len(p) for _, p in self._person) / 32000, 1)
         self.started = meta.get("started") or self.started
         earlier = meta.get("earlier_parts") or []
         part = {"ended": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime((self.dir / "session.json").stat().st_mtime)),
@@ -159,10 +208,23 @@ class SessionRecorder:
             if self.finished:
                 return None
             self.dir.mkdir(parents=True, exist_ok=True)
-            tmp = self.dir / (AUDIO_FILE + ".part")
-            write_wav(tmp, bytes(pcm), 16000)
-            os.replace(tmp, self.dir / AUDIO_FILE)
-        return round(sum(len(p) for _, p in snap) / 32000, 1)
+            replace_file(self.dir / AUDIO_FILE, lambda tmp: write_wav(tmp, bytes(pcm), 16000))
+            self.saved_s = round(sum(len(p) for _, p in snap) / 32000, 1)
+            return self.saved_s
+
+    def write_progress(self, summary):
+        """25 Dec (custom mode): PROGRESS, before the voice itself is written.  See recover()."""
+        with self._wlock:
+            if self.finished:
+                return
+            pos, where = 0.0, {}
+            for n, p in list(self._person):
+                start = pos + (GAP_SECONDS if pos else 0)
+                pos = start + len(p) / 32000
+                where[n] = {"start_s": round(start, 2), "end_s": round(pos, 2)}
+            turns = [{**self.turns[k], **where.get(k, {})} for k in sorted(self.turns)]
+            meta = self._meta(turns, {}, "not written (the server stopped during the conversation)", summary)
+            replace_file(self.dir / PROGRESS, lambda f: f.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8"))
 
     def note_text_answer(self, n, text):
         """Test mode: the answer was typed, so there is no audio."""
@@ -264,7 +326,8 @@ class SessionRecorder:
             self._turn(n).update(start_s=round(start, 2), end_s=round(pos, 2))   # where this answer sits in the file
         if pcm:
             with self._wlock:
-                write_wav(self.dir / AUDIO_FILE, bytes(pcm), 16000)
+                replace_file(self.dir / AUDIO_FILE, lambda tmp: write_wav(tmp, bytes(pcm), 16000), sync=True)
+                self.saved_s = round(sum(len(p) for _, p in self._person) / 32000, 1)
                 self.finished = True                  # no later progressive save may overwrite this file
             files["person"] = AUDIO_FILE
         convo_how, convo_error = None, None
@@ -278,11 +341,20 @@ class SessionRecorder:
             convo_error = f"{type(e).__name__}: {str(e)[:200]}"
         if convo_how:
             files["conversation"] = CONVO_FILE
+        meta = self._meta([self.turns[k] for k in sorted(self.turns)], files,
+                          f"24 kHz mono 16-bit WAV, person + bot, {convo_how}" if convo_how else f"not written ({convo_error or 'no audio'})", summary)
+        replace_file(self.dir / "session.json", lambda f: f.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8"), sync=True)
+        self.finished = True
+        with self._wlock:
+            (self.dir / PROGRESS).unlink(missing_ok=True)
+        return meta
+
+    def _meta(self, turns, files, conversation, summary):
+        """What session.json says."""
         meta = {"session_id": self.session_id, "started": self.started, "folder": str(self.dir), "files": files,
                 "audio_format": "16 kHz mono 16-bit WAV, person only, answers joined with 0.5 s pauses",
-                "conversation_format": (f"24 kHz mono 16-bit WAV, person + bot, {convo_how}" if convo_how
-                                        else f"not written ({convo_error or 'no audio'})"),
-                "turns": [self.turns[k] for k in sorted(self.turns)],
+                "conversation_format": conversation,
+                "turns": turns,
                 "real_speech_seconds": round(sum(t.get("person_seconds", 0) for t in self.turns.values()
                                                  if t.get("source") == "mic"), 1),
                 "computer_voice_turns": sum(1 for t in self.turns.values() if str(t.get("source", "")).startswith("computer")),
@@ -290,6 +362,4 @@ class SessionRecorder:
         if self.earlier_parts:                            # 17 Dec: continued: what the earlier parts were
             meta["continued_times"] = len(self.earlier_parts)
             meta["earlier_parts"] = self.earlier_parts
-        (self.dir / "session.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
-        self.finished = True
         return meta

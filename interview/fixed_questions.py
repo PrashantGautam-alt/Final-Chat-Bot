@@ -11,13 +11,14 @@ Every interview takes how_many_to_ask questions at random, in a random order; th
 After a change in fixed_questions.json:   python -m interview.fixed_questions [folder]
 checks the file and writes QUESTIONS.txt, CUSTOM_MODE_PROMPT.txt and HOW_TO_CHANGE.txt from what the app really uses.
 """
-import json, os, random, re, sys
+import asyncio, json, os, random, re, sys
 from pathlib import Path
 
-from interview import admin_questions, captions
+from interview import admin_questions, captions, storage
 from interview.custom_live import AGAIN, LANG, NOTE, CustomLive, _letters, report_tool
 from interview.prompts import EMERGENCY_LINE, EMERGENCY_LINE_HI, HINDI_EXTRA
 from interview.question_manager import MAX_TRIES, Questions
+from interview.session import HARD_CAP
 from interview.voice import MALE_HINDI, clean
 
 FILE = Path(__file__).with_name("fixed_questions.json")
@@ -131,6 +132,7 @@ class FixedQuestions(Questions):
                 step = self._close("answered", self.REACT, None if sure else "unsure")
                 if self.phase == "bye":
                     return step
+                self.unasked = True
             return self._stop()
         if words and result in ("does_not_know", "does_not_understand") and q["easy_used"]:
             return self._close("did not know", self.FINE)                    # the easier version is asked once only
@@ -180,6 +182,7 @@ KEEP = ("status", "tries", "extra", "part", "easy_used", "unsure", "check")
 class FixedLive(CustomLive):
     TOOL, PROMPT = TOOL, PROMPT
     ABOUT = "Friendly chat about a trip: fixed questions in a random order."
+    LIMIT_S = max(HARD_CAP, int(os.environ.get("CHATBOT_FIXED_CAP_S", str(40 * 60))))      # 25 Dec: 20 questions need more than generic mode's 20 minutes
 
     def __init__(self, api_key, out_audio, out_json, folder=None, **kw):
         """folder = the recording to go on with (kw has its resume_id); without it a new interview."""
@@ -202,6 +205,46 @@ class FixedLive(CustomLive):
 
     def _more(self):
         return {"fixed_questions": True, **({"question_set": self.data["set"]} if self.data.get("set") else {}), "bot_voice": self.bot_voice, "order": [q["id"] for q in self.Q.q], "resume": [{k: q[k] for k in KEEP} for q in self.Q.q]}
+
+    # ---------- saving (25 Dec): a killed server can be continued, a full disk is told ----------
+    def _save_questions(self):
+        if self.recorder:                                # first this one: it never knows less than questions.json and the voice file
+            try:
+                self.recorder.write_progress({"session_id": self.session_id, "duration_s": round(self.elapsed()), "ended_because": "the server stopped during the interview",
+                                              "bot_voice": self.bot_voice, "transcript": list(self.turns), "custom": self.Q.view()})
+            except OSError as e:
+                self.save_failed = True
+                self._note("save_unfinished_error", type(e).__name__)
+        super()._save_questions()
+
+    def _check_storage(self):
+        """After every answer: could it be saved, and is there room for more?  If not: save what we have, tell the person, stop."""
+        if self.done or self._ending_now or not (self.save_failed or not storage.room(self.recorder.dir, running=True)):
+            return
+        self.stop_reason = storage.STOPPED
+        print("storage: an interview was stopped, the disk is (almost) full", flush=True)
+        asyncio.ensure_future(self._finish())
+
+    async def _save_progress(self, n, seconds):
+        await super()._save_progress(n, seconds)
+        self._check_storage()
+
+    async def pause(self):
+        saved = await super().pause()
+        self._check_storage()
+        return saved
+
+    def finish_recording(self, summary=None):
+        meta = super().finish_recording(summary)
+        if meta is None and self.recorder:
+            self.stop_reason = storage.STOPPED
+        return meta
+
+    def saved_info(self, meta=None):
+        info = super().saved_info(meta)
+        if not info["ok"] and self.recorder and self.recorder.saved_s:      # the end could not be saved, but the answers before it were
+            info.update(ok=True, person_seconds=self.recorder.saved_s)
+        return info
 
     async def start(self):
         if not self.saved:
@@ -295,6 +338,7 @@ All questions, easier versions and fixed lines are in ONE file of the project:
 4. How many questions are asked: change the number after "how_many_to_ask" (now {n}; from 1 to {all}).
 5. To add a question, copy a whole block {{ "id": ... }}, give it a new number and put a comma between the blocks.
    To remove one, delete its whole block. Never use a number twice.
+   "how_many_to_ask" can never be more than the number of questions in the file: change it too.
 6. To save time, you can give Claude Code the edited QUESTIONS.txt and say:
    "Update interview/fixed_questions.json from this file, run the check and the tests."
 7. LAPTOP: open the Terminal and go to the project folder:

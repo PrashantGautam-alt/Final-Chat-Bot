@@ -87,7 +87,7 @@
     const row = (n, t) => [el('dt', {}, n), el('dd', {}, t)];
     const n = draft.questions.length;
     return [el('h3', {}, 'Please check these questions'), el('p', {}, `${draft.file}: ${n} question${n > 1 ? 's' : ''}. Nothing has changed yet. To correct something, change your file and upload it again.`),
-      n > 10 && el('p', {className: 'am', id: 'admLong'}, 'With more than 10 questions an interview can be long. It ends by itself after about 20 minutes, and the rest is then not asked.'),
+      n > 10 && el('p', {className: 'am', id: 'admLong'}, 'With more than 10 questions an interview can be long. It ends by itself after about 40 minutes, and the rest is then not asked.'),
       el('ol', {id: 'admList'}, ...draft.questions.map((q, i) => el('li', {className: 'box'}, el('div', {className: 'am'}, 'Question ' + (i + 1)),
         el('dl', {}, ...row('Original', q.original), ...row('Hindi', q.hi.text), ...row('easier', q.hi.easier), ...row('Bengali', q.bn.text), ...row('easier', q.bn.easier))))),
       now(), ...lines(), sure ? confirm(sure) : el('div', {}, btn('Make active', () => { sure = 'activate'; error = ''; draw(); }, 'pri', 'admMake'), btn('Cancel', () => act('…', async () => { active = (await post('cancel')).active; draft = null; }), '', 'admCancel'))];

@@ -50,6 +50,19 @@ class New(Zip):
                 self.assertNotIn(w, t)
         self.assertNotIn("Pune", tb); self.assertNotIn("Bengaluru", ta); self.assertEqual(self.txt(a), ta)      # X is still X after Y
 
+    def test_same_place_is_one_table(self):
+        """25 Dec: End and Continue in the same room: one location, not "Part 1" and "Part 2".  Another place: parts again."""
+        a, t1 = self.after(at(X, 35)); _, t2 = self.after(at(X, 35), **{"continue": a}); self.assertNotIn("Part", t2); self.assertEqual(t2.count("City:"), 1); self.assertEqual(t2, t1)
+        near = (X[0] + .0003, X[1]); _, t3 = self.after(at(near, 9), **{"continue": a}); self.assertNotIn("Part", t3); self.assertIn("about 9 metres", t3); self.assertEqual(t3.count("City:"), 1)      # 33 m away: the same room, a better position
+        self.assertEqual(len(json.loads((self.box.out / "sessions" / a / "location.json").read_text())["captures"]), 3)      # the record itself keeps every part
+        _, t4 = self.after(at(Y), **{"continue": a}); self.assertIn("Parts 1 to 3 of 4\nCity:          Pune", t4); self.assertIn("Part 4 of 4\nCity:          Bengaluru", t4)
+        e = self.client.get(f"/api/location/{a}").json()["entries"]; self.assertEqual([x["part"] for x in e], ["Parts 1 to 3 of 4", "Part 4 of 4"]); self.assertNotIn("capture", json.dumps(e))
+
+    def test_what_counts_as_the_same_place(self):
+        c = lambda lat, acc: {"latitude": lat, "longitude": 73.8567, "accuracy_m": acc}
+        for metres, acc, want in ((0, 10, True), (90, 10, True), (150, 10, False), (150, 80, True), (900, 5000, True), (1500, 5000, False)):
+            self.assertEqual(location_zip._same(c(18.52, acc), c(18.52 + metres / 111195, acc)), want, (metres, acc))
+
     def test_other_files_are_exactly_the_same(self):
         s, _ = self.after(at(X)); new = self.zip(s); folder = self.box.out / "sessions" / s
         self.assertEqual(sorted(new), ["conversation_24k.wav", "location.txt", "person_16k.wav", "session.json"])

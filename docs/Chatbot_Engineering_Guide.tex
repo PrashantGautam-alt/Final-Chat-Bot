@@ -70,7 +70,7 @@ No AI model runs on our own computer. The bot speaks and listens with \code{gemi
 Safety: if somebody says they are in danger, the bot tells them to call the emergency number and the page shows a warning.
 
 \subsection{Custom mode}
-The person selects \emph{Custom} and taps a language. The interview starts at once. By default, 5 of the 20 built-in questions are asked, chosen at random and in a new random order each time.
+The person selects \emph{Custom} and taps a language. The interview starts at once. All 20 built-in questions are asked, in a new random order each time.
 
 \begin{figure}[h]\centering
 \begin{tikzpicture}[font=\small,s/.style={draw=teal,rounded corners=4pt,fill=soft,align=center,text width=3.0cm,inner sep=6pt,minimum height=1.5cm},ar/.style={-{Stealth[length=2.4mm]},thick,teal}]
@@ -152,7 +152,9 @@ Flags are settings of the server. \code{1} means on. After a change, restart the
 \head{Numbers that can be set in the same way}
 \begin{longtable}{@{}L{5.9cm}L{1.9cm}L{7.8cm}@{}}
 \toprule \head{Setting} & \head{Default} & \head{What it does}\\\midrule\endhead
-\code{CHATBOT_HARD_CAP_S} & 1200 & A conversation ends after this many seconds (20 minutes), in both modes\\
+\code{CHATBOT_HARD_CAP_S} & 1200 & A generic conversation ends after this many seconds (20 minutes)\\
+\code{CHATBOT_FIXED_CAP_S} & 2400 & The same for custom mode (40 minutes)\\
+\code{CHATBOT_MIN_FREE_MB} & 300 & With less free disk space (MB) no new custom interview starts; below a third of it a running one is saved and stopped\\
 \code{CHATBOT_TARGET_PERSON_S} & 300 & Seconds of the person's own voice before generic mode asks ``continue or stop?''\\
 \code{CHATBOT_SILENCE_MS} & 1600 & Silence that ends a turn, in milliseconds (the server's settings file uses 2000)\\
 \code{CHATBOT_CUSTOM_SILENT_S} & 15 & Custom mode: silence before the gentle reminder\\
@@ -189,7 +191,7 @@ Flags are settings of the server. \code{1} means on. After a change, restart the
 \toprule \head{I want to change \dots} & \head{File or setting} & \head{How}\\\midrule\endhead
 the custom questions, without code & Admin tab & Upload a \code{.txt} file, check, \emph{Make active}\\
 the built-in questions and their easier versions & \code{interview/fixed_questions.json} & Change \code{text} and \code{easier} in all three languages. Then run the check below\\
-how many built-in questions are asked & same file, \code{how_many_to_ask} & A number from 1 to 20 (now 5). Uploaded sets always ask all\\
+how many built-in questions are asked & same file, \code{how_many_to_ask} & A number from 1 to 20 (now 20). Uploaded sets always ask all\\
 greeting and goodbye of the built-in questions & same file, \code{lines} & Change all three languages\\
 greeting and goodbye for uploaded questions & \code{interview/admin_questions.py}, \code{LINES} & Change the text, restart\\
 the prompt of custom mode & \code{interview/fixed_questions.py}, \code{PROMPT} & Change the text, restart, make a real test in both languages\\
@@ -267,7 +269,7 @@ Everything is on the server under \code{interview/out/}. ``Server'' means people
 \subsection{Known problems}
 \begin{itemize}
 \item Downloads have no login. Anyone with a recording's ID can get it.
-\item A long custom interview may not fit into 20 minutes. The remaining questions are then not asked.
+\item A long custom interview may not fit into 40 minutes. The remaining questions are then not asked.
 \item Gemini sometimes speaks before its report. The app recovers, but the answer comes a few seconds later. In the last real test this happened once in 17 replies.
 \item Gemini's short reactions are its own words. Once a reaction had a small opinion, and once a word in a wrong script.
 \item In generic mode Gemini often forgets its safety report. The app then uses a second check.

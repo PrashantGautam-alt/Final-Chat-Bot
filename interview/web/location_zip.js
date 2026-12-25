@@ -16,8 +16,8 @@
     h.textContent = b.lang === 'hi' ? '📍 रिकॉर्डिंग की जगह (ZIP में भी)' : '📍 Location (also in the ZIP)';
     b.replaceChildren(h);
     if (!d) return b.append(div('', '…'));
-    d.entries.forEach((e, i) => {
-      if (d.entries.length > 1) b.append(div('t', `Part ${i + 1} of ${d.entries.length}`));
+    d.entries.forEach(e => {
+      if (e.part) b.append(div('t', e.part));                // only if the parts were made at different places
       if (e.title) b.append(div('t', e.title));
       for (const [k, v] of e.rows) {
         const r = div('rw'), a = document.createElement('span'), c = document.createElement(k === 'Map' ? 'a' : 'span'); a.textContent = k;
